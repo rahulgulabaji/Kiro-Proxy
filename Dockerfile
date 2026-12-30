@@ -1,31 +1,17 @@
-# Multi-stage build for a minimal, secure container
-FROM golang:alpine AS builder
+FROM python:3.13-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONUTF8=1
 
 WORKDIR /app
 
-# Install git and certs
-RUN apk add --no-cache git ca-certificates
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
 
-# Cache dependencies
-COPY go.mod go.sum ./
-RUN go mod download
-
-# Copy source code and build
-COPY . .
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o kirocc ./cmd/kirocc
-
-# Production runtime stage
-FROM alpine:latest
-
-RUN apk --no-cache add ca-certificates tzdata
-
-WORKDIR /app
-
-COPY --from=builder /app/kirocc /app/kirocc
-COPY entrypoint.sh /app/entrypoint.sh
-RUN chmod +x /app/entrypoint.sh /app/kirocc
+COPY main.py .
+COPY kiro ./kiro
 
 EXPOSE 10000
 
-ENTRYPOINT ["/app/entrypoint.sh"]
-
+CMD ["sh", "-c", "python main.py --host 0.0.0.0 --port ${PORT:-10000}"]
